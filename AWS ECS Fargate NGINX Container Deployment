@@ -1,0 +1,85 @@
+# AWS ECS Fargate NGINX Container Deployment: Production Runbook(https://chatgpt.com/s/t_6888950a9cc08191a0143735713ba0bb)
+Prerequisites
+
+- AWS account with permissions for **ECS**, **IAM**, **EC2** (for Security Groups), and **VPC**
+- **VPC** with at least **two public subnets** across different Availability Zones
+- Access to **AWS Management Console**
+
+## 1. Create an ECS Cluster
+
+1. Sign in to the **AWS Console**.
+2. Go to the **ECS** (Elastic Container Service) section.
+3. In the left navigation, select **Clusters**, then click **Create cluster**.
+4. Choose the **Networking only (Powered by AWS Fargate)** template. Click **Next step**.
+5. Configure as follows:
+    - **Cluster name:** `nginx-fargate-demo`
+    - **Container insights:** Off (enable if you need metrics/logs)
+6. Click **Create**.
+
+## 2. Create a Task Definition
+
+1. In the ECS left navigation, select **Task Definitions**.
+2. Click **Create new Task Definition**.
+3. Choose **Fargate** as launch type, then click **Next step**.
+4. Complete the details:
+    - **Task Definition Name:** `nginx-demo`
+    - **Task execution role:** Select `ecsTaskExecutionRole` (create via IAM with `AmazonECSTaskExecutionRolePolicy` if not present)
+    - **Task memory:** 0.5 GB (512 MiB)
+    - **Task CPU:** 0.25 vCPU (256)
+5. Under **Container definitions**, click **Add container**:
+    - **Container name:** `nginx`
+    - **Image:** `public.ecr.aws/nginx/nginx:latest`
+    - **Port mappings:** 
+        - **Protocol:** tcp
+        - **Container port:** 80
+    - Leave all other settings default, click **Add**.
+6. Click **Create** at the bottom to save your Task Definition.
+
+## 3. Configure Networking and Security Groups
+
+1. Ensure you have (or create) **two public subnets** in separate Availability Zones in your VPC.
+2. **Create a Security Group** for the service:
+    - Go to **EC2 Dashboard** → **Security Groups** → **Create security group**
+    - **Name:** `nginx-fargate-sg`
+    - **Description:** Allow HTTP
+    - **VPC:** Select your ECS/VPC
+    - **Inbound rule:** 
+        - **Type:** HTTP
+        - **Port:** 80
+        - **Source:** `0.0.0.0/0` (or restrict as per security requirements)
+    - Save the security group.
+
+## 4. Deploy an ECS Service
+
+1. Go back to **ECS Console** → **Clusters** → select `nginx-fargate-demo`.
+2. On the **Services** tab, click **Create**.
+3. Complete the following:
+    - **Launch type:** Fargate
+    - **Task Definition:** `nginx-demo:1`
+    - **Platform version:** LATEST
+    - **Service name:** `nginx-service`
+    - **Number of tasks:** 2 (for high availability)
+4. Under **Networking**:
+    - **VPC:** Select your VPC
+    - **Subnets:** Select your two public subnets (one per AZ)
+    - **Security group:** Select `nginx-fargate-sg` created above
+    - **Auto-assign public IP:** ENABLED
+    - **Load balancing:** Leave off (for direct testing)
+5. Click **Create Service**, then **View Service**.
+
+## 5. Verify Service Deployment
+
+1. Wait for both tasks in `nginx-service` to reach the **RUNNING** status.
+2. Switch to the **Tasks** tab in the service view. Click a **RUNNING** task ID.
+3. Under **Network**, expand the **ENI** (Elastic Network Interface) link to open the EC2 console.
+4. In the **EC2** dashboard, go to **Network Interfaces**, find your ENI ID, and note the **Public IPv4 address**.
+
+## 6. Test the NGINX Container
+
+1. From your terminal or browser, access the running NGINX container:
+   ```
+   curl http://
+   ```
+2. You should see the default **NGINX welcome page** HTML.
+
+Repeat for both public IPs to verify high availability across tasks.
